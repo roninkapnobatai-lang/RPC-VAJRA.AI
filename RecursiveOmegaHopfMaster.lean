@@ -1,144 +1,149 @@
 /-
-  Recursive Omega Hopf: compiler-checked foundations.
+  Recursive Omega Hopf: fibers of the quaternionic Hopf map are the S³ orbits.
 
-  This file is intentionally limited to statements whose proofs are checked
-  by Lean 4 and Mathlib.
+  Builds on `RecursiveOmegaHopfMap`.  Proves:
+    * `Sphere3` is a group under quaternion multiplication,
+    * the right action on `Sphere7` respects that group structure,
+    * `hopfMap p = hopfMap q ↔ ∃ u : Sphere3, q = rightAct p u`.
+
+  Key idea for the hard direction: if p = (a, b) and q = (c, d) have the same
+  image, then u = ā c + b̄ d is a unit quaternion with a u = c and b u = d.
+  No division and no case split on `a = 0` is needed.
 -/
 
-import Mathlib.Algebra.Quaternion
-import Mathlib.Tactic
-import OuroborosKernel
-
--- Example: Connect your RPC domain directly to the Ouroboros operator (⟲)
--- and derive DualAspect symmetry via `unzip`
+import RecursiveOmegaHopfMap
 
 namespace RecursiveOmegaHopfMaster
 
 open Quaternion
 
-abbrev ℍ := Quaternion ℝ
+section Sphere3Group
 
-section ProofRelevantPaths
+noncomputable def Sphere3.mul (u v : Sphere3) : Sphere3 :=
+  ⟨u.1 * v.1, by
+    have hu : normSq u.1 = 1 := u.2
+    have hv : normSq v.1 = 1 := v.2
+    show normSq (u.1 * v.1) = 1
+    rw [normSq_multiplicative, hu, hv, mul_one]⟩
 
-/-- A small proof-relevant path type for higher identity examples. -/
-inductive Path {A : Type u} : A → A → Type u where
-  | refl (a : A) : Path a a
+noncomputable def Sphere3.one : Sphere3 :=
+  ⟨1, by
+    show normSq (1 : ℍ) = 1
+    simp⟩
 
-def symm {A : Type u} {x y : A} (p : Path x y) : Path y x :=
-  match p with
-  | Path.refl _ => Path.refl _
+noncomputable def Sphere3.inv (u : Sphere3) : Sphere3 :=
+  ⟨star u.1, by
+    have hu : normSq u.1 = 1 := u.2
+    show normSq (star u.1) = 1
+    rw [normSq_star_eq, hu]⟩
 
-def concat {A : Type u} {x y z : A}
-    (p : Path x y) (q : Path y z) : Path x z :=
-  match p, q with
-  | Path.refl _, Path.refl _ => Path.refl _
+noncomputable instance : Group Sphere3 where
+  mul := Sphere3.mul
+  one := Sphere3.one
+  inv := Sphere3.inv
+  mul_assoc u v w := Subtype.ext (mul_assoc u.1 v.1 w.1)
+  one_mul u := Subtype.ext (one_mul u.1)
+  mul_one u := Subtype.ext (mul_one u.1)
+  inv_mul_cancel u := Subtype.ext (by
+    have hu : normSq u.1 = 1 := u.2
+    have h := star_mul_self_eq u.1
+    rw [hu] at h
+    show star u.1 * u.1 = 1
+    simpa using h)
 
-def vcomp {A : Type u} {x y : A} {p q r : Path x y}
-    (α : Path p q) (β : Path q r) : Path p r :=
-  concat α β
+theorem rightAct_one (p : Sphere7) : rightAct p 1 = p := by
+  apply Subtype.ext
+  show (p.1.1 * (1 : ℍ), p.1.2 * (1 : ℍ)) = p.1
+  simp
 
-abbrev Loop2 (A : Type u) (base : A) : Type u :=
-  Path (Path.refl base) (Path.refl base)
+theorem rightAct_mul (p : Sphere7) (u v : Sphere3) :
+    rightAct (rightAct p u) v = rightAct p (u * v) := by
+  apply Subtype.ext
+  show ((p.1.1 * u.1) * v.1, (p.1.2 * u.1) * v.1) =
+    (p.1.1 * (u.1 * v.1), p.1.2 * (u.1 * v.1))
+  simp only [mul_assoc]
 
-def id2 {A : Type u} (base : A) : Loop2 A base :=
-  Path.refl (Path.refl base)
+end Sphere3Group
 
-/-- In this minimal reflexive path model, both two-loop compositions agree. -/
-theorem two_loop_compositions_equal
-    {A : Type u} {base : A} (α β : Loop2 A base) :
-    vcomp α β = vcomp β α := by
-  cases α
-  cases β
-  rfl
+section Fibers
 
-theorem reflexive_two_loop
-    {A : Type u} {base : A} (α : Loop2 A base) :
-    α = id2 base := by
-  cases α
-  rfl
+lemma add_self_inj (x y : ℍ) (h : x + x = y + y) : x = y := by
+  have hre := congrArg Quaternion.re h
+  have hI := congrArg Quaternion.imI h
+  have hJ := congrArg Quaternion.imJ h
+  have hK := congrArg Quaternion.imK h
+  simp only [Quaternion.add_re, Quaternion.add_imI,
+    Quaternion.add_imJ, Quaternion.add_imK] at hre hI hJ hK
+  ext <;> linarith
 
-end ProofRelevantPaths
+lemma mul_star_mul (a c : ℍ) : a * (star a * c) = normSq a • c := by
+  rw [normSq_expand]
+  ext <;> simp only [Quaternion.mul_re, Quaternion.mul_imI,
+    Quaternion.mul_imJ, Quaternion.mul_imK, Quaternion.star_re,
+    Quaternion.star_imI, Quaternion.star_imJ, Quaternion.star_imK,
+    Quaternion.smul_re, Quaternion.smul_imI, Quaternion.smul_imJ,
+    Quaternion.smul_imK, smul_eq_mul] <;> ring
 
-section QuaternionicAlgebra
+lemma mul_star_mul_self (c d : ℍ) : (c * star d) * d = normSq d • c := by
+  rw [normSq_expand]
+  ext <;> simp only [Quaternion.mul_re, Quaternion.mul_imI,
+    Quaternion.mul_imJ, Quaternion.mul_imK, Quaternion.star_re,
+    Quaternion.star_imI, Quaternion.star_imJ, Quaternion.star_imK,
+    Quaternion.smul_re, Quaternion.smul_imI, Quaternion.smul_imJ,
+    Quaternion.smul_imK, smul_eq_mul] <;> ring
 
-def e0 : ℍ := ⟨1, 0, 0, 0⟩
-def e1 : ℍ := ⟨0, 1, 0, 0⟩
-def e2 : ℍ := ⟨0, 0, 1, 0⟩
-def e3 : ℍ := ⟨0, 0, 0, 1⟩
+/-- Points of S⁷ with the same Hopf image differ by a unit quaternion. -/
+theorem exists_unit_of_hopfMap_eq (p q : Sphere7)
+    (h : hopfMap p = hopfMap q) : ∃ u : Sphere3, q = rightAct p u := by
+  obtain ⟨⟨a, b⟩, hp⟩ := p
+  obtain ⟨⟨c, d⟩, hq⟩ := q
+  have hp' : normSq a + normSq b = 1 := hp
+  have hq' : normSq c + normSq d = 1 := hq
+  have h1 : a * star b + a * star b = c * star d + c * star d :=
+    congrArg (fun s : Sphere4 => s.1.1) h
+  have h2 : normSq a - normSq b = normSq c - normSq d :=
+    congrArg (fun s : Sphere4 => s.1.2) h
+  have hab : a * star b = c * star d := add_self_inj _ _ h1
+  have hba : b * star a = d * star c := by
+    have h3 := congrArg star hab
+    rw [star_mul, star_mul, star_star, star_star] at h3
+    exact h3
+  have hna : normSq a = normSq c := by linarith
+  have hnb : normSq b = normSq d := by linarith
+  obtain ⟨u, hau, hbu⟩ : ∃ u : ℍ, a * u = c ∧ b * u = d := by
+    refine ⟨star a * c + star b * d, ?_, ?_⟩
+    · rw [mul_add, mul_star_mul, ← mul_assoc, hab, mul_star_mul_self,
+        ← add_smul]
+      have h4 : normSq a + normSq d = 1 := by rw [← hnb]; exact hp'
+      rw [h4, one_smul]
+    · rw [mul_add, ← mul_assoc, hba, mul_star_mul_self, mul_star_mul,
+        ← add_smul]
+      have h4 : normSq c + normSq b = 1 := by rw [← hna]; exact hp'
+      rw [h4, one_smul]
+  have hau1 := congrArg (fun x => normSq x) hau
+  have hbu1 := congrArg (fun x => normSq x) hbu
+  simp only [normSq_multiplicative] at hau1 hbu1
+  have hsum : (normSq a + normSq b) * normSq u = normSq c + normSq d := by
+    rw [add_mul, hau1, hbu1]
+  rw [hp', one_mul, hq'] at hsum
+  refine ⟨⟨u, hsum⟩, ?_⟩
+  apply Subtype.ext
+  show (c, d) = (a * u, b * u)
+  rw [hau, hbu]
 
-lemma normSq_expand (q : ℍ) :
-    normSq q = q.re ^ 2 + q.imI ^ 2 + q.imJ ^ 2 + q.imK ^ 2 := by
-  rw [normSq_def']
+/-- The fibers of the Hopf map S⁷ → S⁴ are exactly the S³ orbits. -/
+theorem hopfMap_eq_iff (p q : Sphere7) :
+    hopfMap p = hopfMap q ↔ ∃ u : Sphere3, q = rightAct p u := by
+  constructor
+  · exact exists_unit_of_hopfMap_eq p q
+  · rintro ⟨u, rfl⟩
+    exact (hopfMap_invariant p u).symm
 
-lemma normSq_nonnegative (q : ℍ) : 0 ≤ normSq q :=
-  Quaternion.normSq_nonneg (a := q)
+end Fibers
 
-lemma normSq_multiplicative (a b : ℍ) :
-    normSq (a * b) = normSq a * normSq b :=
-  normSq.map_mul a b
-
-lemma self_mul_star_eq (q : ℍ) : q * star q = normSq q :=
-  Quaternion.self_mul_star (a := q)
-
-lemma star_mul_self_eq (q : ℍ) : star q * q = normSq q :=
-  Quaternion.star_mul_self (a := q)
-
-lemma one_add_normSq_ne_zero (q : ℍ) : 1 + normSq q ≠ 0 := by
-  have h : 0 ≤ normSq q := Quaternion.normSq_nonneg (a := q)
-  nlinarith
-
-lemma e1_sq : e1 * e1 = -1 := by
-  ext <;> simp [e1, Quaternion.mul_re, Quaternion.mul_imI,
-    Quaternion.mul_imJ, Quaternion.mul_imK]
-
-lemma e2_sq : e2 * e2 = -1 := by
-  ext <;> simp [e2, Quaternion.mul_re, Quaternion.mul_imI,
-    Quaternion.mul_imJ, Quaternion.mul_imK]
-
-lemma e3_sq : e3 * e3 = -1 := by
-  ext <;> simp [e3, Quaternion.mul_re, Quaternion.mul_imI,
-    Quaternion.mul_imJ, Quaternion.mul_imK]
-
-end QuaternionicAlgebra
-
-section HopfSpheres
-
-def Sphere7 := { p : ℍ × ℍ // normSq p.1 + normSq p.2 = 1 }
-def Sphere4 := { b : ℍ × ℝ // normSq b.1 + b.2 ^ 2 = 1 }
-def Sphere3 := { u : ℍ // normSq u = 1 }
-
-def rightAct (p : Sphere7) (u : Sphere3) : Sphere7 :=
-  ⟨(p.1.1 * u.1, p.1.2 * u.1), by
-    have hp := p.2
-    have hu := u.2
-    simp only [normSq_multiplicative, hu, mul_one]
-    exact hp⟩
-
-theorem hopf_right_action_preserves_norm
-    (p : Sphere7) (u : Sphere3) :
-    normSq (rightAct p u).1.1 +
-      normSq (rightAct p u).1.2 = 1 := by
-  exact (rightAct p u).2
-
-end HopfSpheres
-
-section BasicGaugeAlgebra
-
-/-- A simple real scalar coefficient used as a gauge-algebra sanity check. -/
-noncomputable def bpstCoefficient (x : ℍ) : ℝ :=
-  (1 + normSq x)⁻¹
-
-theorem bpstCoefficient_is_defined (x : ℍ) :
-    bpstCoefficient x * (1 + normSq x) = 1 := by
-  dsimp [bpstCoefficient]
-  exact inv_mul_cancel₀ (one_add_normSq_ne_zero x)
-
-end BasicGaugeAlgebra
-
-#check @two_loop_compositions_equal
-#check @normSq_expand
-#check @normSq_multiplicative
-#check @hopf_right_action_preserves_norm
-#check @bpstCoefficient_is_defined
+#print axioms rightAct_one
+#print axioms rightAct_mul
+#print axioms exists_unit_of_hopfMap_eq
+#print axioms hopfMap_eq_iff
 
 end RecursiveOmegaHopfMaster

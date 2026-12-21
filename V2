@@ -1,0 +1,79 @@
+/-
+  Recursive Omega Hopf: the quaternionic Hopf map S⁷ → S⁴.
+
+  Builds on `RecursiveOmegaHopfMaster`.  Defines the map
+    (a, b) ↦ (2 a b̄, |a|² − |b|²)
+  (the "2 a b̄" is written as `a * star b + a * star b`), proves that it lands
+  on S⁴, and that it is constant on orbits of the right S³ action.
+-/
+
+import RecursiveOmegaHopfMaster
+
+namespace RecursiveOmegaHopfMaster
+
+open Quaternion
+
+section HopfMapS7S4
+
+lemma normSq_double (x : ℍ) : normSq (x + x) = 4 * normSq x := by
+  rw [normSq_expand, normSq_expand]
+  simp only [Quaternion.add_re, Quaternion.add_imI,
+    Quaternion.add_imJ, Quaternion.add_imK]
+  ring
+
+lemma normSq_star_eq (x : ℍ) : normSq (star x) = normSq x := by
+  rw [normSq_expand, normSq_expand]
+  simp only [Quaternion.star_re, Quaternion.star_imI,
+    Quaternion.star_imJ, Quaternion.star_imK]
+  ring
+
+/-- The quaternionic Hopf map S⁷ → S⁴, (a, b) ↦ (2 a b̄, |a|² − |b|²). -/
+noncomputable def hopfMap (p : Sphere7) : Sphere4 :=
+  ⟨(p.1.1 * star p.1.2 + p.1.1 * star p.1.2,
+      normSq p.1.1 - normSq p.1.2), by
+    have hp : normSq p.1.1 + normSq p.1.2 = 1 := p.2
+    show normSq (p.1.1 * star p.1.2 + p.1.1 * star p.1.2) +
+      (normSq p.1.1 - normSq p.1.2) ^ 2 = 1
+    rw [normSq_double, normSq_multiplicative, normSq_star_eq]
+    have key : 4 * (normSq p.1.1 * normSq p.1.2) +
+        (normSq p.1.1 - normSq p.1.2) ^ 2 =
+        (normSq p.1.1 + normSq p.1.2) ^ 2 := by ring
+    rw [key, hp, one_pow]⟩
+
+/-- For a unit quaternion `u`, `(a u)(b u)‾ = a b̄`. -/
+lemma rightAct_cross (p : Sphere7) (u : Sphere3) :
+    (p.1.1 * u.1) * star (p.1.2 * u.1) = p.1.1 * star p.1.2 := by
+  have hu : normSq u.1 = 1 := u.2
+  have hu1 : u.1 * star u.1 = 1 := by
+    have h := self_mul_star_eq u.1
+    rw [hu] at h
+    simpa using h
+  calc (p.1.1 * u.1) * star (p.1.2 * u.1)
+      = (p.1.1 * u.1) * (star u.1 * star p.1.2) := by rw [star_mul]
+    _ = p.1.1 * (u.1 * star u.1) * star p.1.2 := by simp only [mul_assoc]
+    _ = p.1.1 * star p.1.2 := by rw [hu1, mul_one]
+
+/-- The Hopf map is constant on orbits of the right S³ action. -/
+theorem hopfMap_invariant (p : Sphere7) (u : Sphere3) :
+    hopfMap (rightAct p u) = hopfMap p := by
+  have hu : normSq u.1 = 1 := u.2
+  apply Subtype.ext
+  show ((p.1.1 * u.1) * star (p.1.2 * u.1) + (p.1.1 * u.1) * star (p.1.2 * u.1),
+      normSq (p.1.1 * u.1) - normSq (p.1.2 * u.1)) =
+    (p.1.1 * star p.1.2 + p.1.1 * star p.1.2, normSq p.1.1 - normSq p.1.2)
+  rw [rightAct_cross]
+  simp only [normSq_multiplicative, hu, mul_one]
+
+/-- Sanity check: the point (1, 0) ∈ S⁷ maps to the north pole of S⁴. -/
+def northPole : Sphere7 := ⟨(1, 0), by simp⟩
+
+theorem hopfMap_northPole : (hopfMap northPole).1.2 = 1 := by
+  simp [hopfMap, northPole]
+
+end HopfMapS7S4
+
+#print axioms hopfMap
+#print axioms hopfMap_invariant
+#print axioms hopfMap_northPole
+
+end RecursiveOmegaHopfMaster
